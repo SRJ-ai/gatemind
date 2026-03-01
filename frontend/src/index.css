@@ -1,0 +1,140 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --navy-bg: #1B2A4A;
+    --navy-card: #1e3056;
+    --navy-border: #2d4470;
+    --agent-blue: #4A9EFF;
+    --agent-green: #4AFF91;
+    --agent-orange: #FF9F4A;
+    --agent-red: #FF4A6E;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  html, body, #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+  }
+
+  body {
+    background-color: var(--navy-bg);
+    color: #e2e8f0;
+    font-family: 'JetBrains Mono', 'Fira Code', 'Courier New', monospace;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #0f1c35;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #2d4470;
+    border-radius: 3px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #4A9EFF;
+  }
+}
+
+@layer components {
+  .agent-card {
+    @apply bg-navy-800 border border-navy-700 rounded-lg;
+  }
+
+  .agent-btn-primary {
+    @apply bg-agent-blue text-navy-900 font-bold py-3 px-6 rounded-lg
+           hover:bg-blue-400 active:bg-blue-600 transition-all duration-150
+           cursor-pointer select-none;
+  }
+
+  .agent-btn-secondary {
+    @apply border border-navy-600 text-navy-200 font-medium py-2 px-4 rounded
+           hover:border-agent-blue hover:text-agent-blue transition-all duration-150
+           cursor-pointer select-none;
+  }
+
+  .agent-tag-critical {
+    @apply bg-red-900/40 text-agent-red border border-agent-red/30 rounded px-2 py-0.5 text-xs font-bold;
+  }
+  .agent-tag-high {
+    @apply bg-orange-900/40 text-agent-orange border border-agent-orange/30 rounded px-2 py-0.5 text-xs font-bold;
+  }
+  .agent-tag-medium {
+    @apply bg-yellow-900/40 text-yellow-300 border border-yellow-300/30 rounded px-2 py-0.5 text-xs font-bold;
+  }
+  .agent-tag-low {
+    @apply bg-green-900/40 text-agent-green border border-agent-green/30 rounded px-2 py-0.5 text-xs font-bold;
+  }
+}
+
+/* Reasoning panel line animation */
+.reasoning-line {
+  animation: fadeIn 0.2s ease-in-out;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateX(-4px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+
+/* Cursor blink */
+.cursor-blink::after {
+  content: '▊';
+  animation: blink 1s step-end infinite;
+  color: #4A9EFF;
+  margin-left: 2px;
+}
+
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0; }
+}
+
+/* Progress bar */
+.readiness-bar {
+  transition: width 1s ease-out;
+}
+
+/* Calendar grid */
+.calendar-day {
+  @apply border border-navy-700 rounded p-1 min-h-16 text-xs;
+}
+.calendar-day.has-learn  { @apply border-agent-blue/50 bg-blue-900/20; }
+.calendar-day.has-review { @apply border-agent-green/40 bg-green-900/10; }
+.calendar-day.is-buffer  { @apply border-gray-600/40 bg-gray-800/20; }
+
+/* Session completion micro-animation */
+@keyframes completePop {
+  0%   { transform: scale(1); }
+  40%  { transform: scale(1.04); }
+  100% { transform: scale(1); }
+}
+
+.session-complete-pop {
+  animation: completePop 0.2s ease-out;
+}
+
+/* Tab content fade */
+.tab-content {
+  animation: fadeIn 0.15s ease-out;
+}
+
+/* Urgency glow pulse */
+@keyframes urgencyPulse {
+  0%, 100% { box-shadow: 0 0 4px rgba(255, 74, 110, 0.2); }
+  50%       { box-shadow: 0 0 14px rgba(255, 74, 110, 0.5); }
+}
+
+.urgency-glow {
+  animation: urgencyPulse 2s ease-in-out infinite;
+}

@@ -1,0 +1,12 @@
+fastapi
+uvicorn[standard]
+google-generativeai
+sqlalchemy
+python-dotenv
+pydantic
+sse-starlette
+python-multipart
+uagents
+bcrypt
+
+openai

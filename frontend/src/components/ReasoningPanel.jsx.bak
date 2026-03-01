@@ -1,0 +1,302 @@
+import React, { useState, useEffect, useRef, useCallback } from 'react'
+
+const TOOL_COLORS = {
+  ExamDataTool:           'text-agent-blue',
+  PriorityCalculatorTool: 'text-agent-purple',
+  ScheduleBuilderTool:    'text-agent-orange',
+  VerificationTool:       'text-agent-green',
+  ReplanTool:             'text-agent-red',
+}
+
+const TOOL_ICONS = {
+  ExamDataTool:           '📊',
+  PriorityCalculatorTool: '⚖',
+  ScheduleBuilderTool:    '📅',
+  VerificationTool:       '✓',
+  ReplanTool:             '↺',
+}
+
+export default function ReasoningPanel({
+  userId,
+  isReplan,
+  planData,
+  onPlanReady,
+  onReplanReady,
+  onBack,
+}) {
+  const [lines, setLines] = useState([])
+  const [activeTool, setActiveTool] = useState(null)
+  const [toolStatus, setToolStatus] = useState({})
+  const [isDone, setIsDone] = useState(false)
+  const [hasError, setHasError] = useState(false)
+  const [currentDay, setCurrentDay] = useState(1)
+  const scrollRef = useRef(null)
+  const eventSourceRef = useRef(null)
+
+  const addLine = useCallback((line) => {
+    setLines(prev => [...prev, line])
+    setTimeout(() => {
+      if (scrollRef.current) {
+        scrollRef.current.scrollTop = scrollRef.current.scrollHeight
+      }
+    }, 50)
+  }, [])
+
+  useEffect(() => {
+    if (!userId) return
+
+    const url = isReplan
+      ? `/api/replan/${userId}?current_day=${currentDay}`
+      : `/api/generate-plan/${userId}`
+
+    const es = new EventSource(url)
+    eventSourceRef.current = es
+
+    es.onmessage = (e) => {
+      try {
+        const data = JSON.parse(e.data)
+
+        switch (data.type) {
+          case 'start':
+            addLine({ type: 'start', text: data.message })
+            break
+
+          case 'tool_call':
+            setActiveTool(data.tool)
+            setToolStatus(prev => ({ ...prev, [data.tool]: 'running' }))
+            addLine({ type: 'tool_call', tool: data.tool, text: data.message })
+            break
+
+          case 'tool_log':
+            addLine({ type: 'tool_log', text: data.message })
+            break
+
+          case 'tool_complete':
+            setToolStatus(prev => ({ ...prev, [data.tool]: 'done' }))
+            addLine({ type: 'tool_complete', tool: data.tool, text: data.message, duration: data.duration })
+            break
+
+          case 'status':
+            addLine({ type: 'status', text: data.message })
+            break
+
+          case 'plan_ready':
+            setIsDone(true)
+            setActiveTool(null)
+            addLine({ type: 'ready', text: 'PLAN READY — Launching Strategy Dashboard...' })
+            setTimeout(() => {
+              es.close()
+              onPlanReady(data.data)
+            }, 1500)
+            break
+
+          case 'replan_ready':
+            setIsDone(true)
+            setActiveTool(null)
+            addLine({ type: 'ready', text: 'REPLAN COMPLETE — Returning to Dashboard...' })
+            setTimeout(() => {
+              es.close()
+              onReplanReady(data.data)
+              onBack()
+            }, 1500)
+            break
+
+          case 'done':
+            es.close()
+            break
+
+          default:
+            break
+        }
+      } catch {
+        // ignore parse errors
+      }
+    }
+
+    es.onerror = () => {
+      setHasError(true)
+      addLine({ type: 'error', text: 'Connection error. Check that the backend is running on port 8000.' })
+      es.close()
+    }
+
+    return () => {
+      es.close()
+    }
+  }, [userId, isReplan, currentDay])
+
+  const toolOrder = isReplan
+    ? ['ReplanTool']
+    : ['ExamDataTool', 'PriorityCalculatorTool', 'ScheduleBuilderTool', 'VerificationTool']
+
+  return (
+    <div className="min-h-[calc(100vh-49px)] flex gap-4 p-6">
+      {/* Left: Tool Status Panel */}
+      <div className="w-56 flex-shrink-0">
+        <div className="agent-card p-4 sticky top-6">
+          <div className="text-xs text-navy-400 uppercase tracking-wider mb-4">Agent Tools</div>
+          <div className="space-y-3">
+            {toolOrder.map((tool) => {
+              const status = toolStatus[tool] || 'waiting'
+              const isActive = activeTool === tool
+              const color = TOOL_COLORS[tool] || 'text-navy-400'
+              const icon = TOOL_ICONS[tool] || '⚙'
+
+              return (
+                <div
+                  key={tool}
+                  className={`flex items-center gap-2 rounded-lg p-2 transition-all duration-300
+                    ${isActive ? 'bg-navy-700 border border-navy-600' : 'border border-transparent'}`}
+                >
+                  <span className={`text-sm ${isActive ? 'animate-pulse' : ''}`}>{icon}</span>
+                  <div className="flex-1 min-w-0">
+                    <div className={`text-xs font-bold truncate ${color}`}>{tool}</div>
+                    <div className="text-xs text-navy-600">
+                      {status === 'waiting' && '— waiting'}
+                      {status === 'running' && (
+                        <span className="text-agent-orange animate-pulse">● running</span>
+                      )}
+                      {status === 'done' && (
+                        <span className="text-agent-green">✓ done</span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+
+          {isDone && (
+            <div className="mt-6 pt-4 border-t border-navy-700">
+              <div className="text-agent-green text-xs font-bold text-center animate-pulse">
+                ✓ ALL TOOLS COMPLETE
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Right: Reasoning Log */}
+      <div className="flex-1 flex flex-col">
+        {/* Header */}
+        <div className="flex items-center gap-3 mb-4">
+          <div className="w-2 h-2 rounded-full bg-agent-green animate-pulse" />
+          <span className="text-agent-green text-sm font-bold tracking-wider">
+            {isReplan ? 'REPLAN REASONING PANEL' : 'LIVE REASONING PANEL'}
+          </span>
+          <span className="text-navy-500 text-xs ml-auto">
+            {lines.length} events
+          </span>
+        </div>
+
+        {/* Terminal */}
+        <div
+          ref={scrollRef}
+          className="flex-1 bg-navy-900 border border-navy-700 rounded-lg p-4 overflow-y-auto font-mono text-xs"
+          style={{ maxHeight: 'calc(100vh - 160px)', minHeight: '400px' }}
+        >
+          {/* Intro header */}
+          <div className="text-navy-500 mb-4 pb-3 border-b border-navy-800">
+            <div>{'>'} GATEMind Agent Pipeline v1.0</div>
+            <div>{'>'} PS1 Compliance: ExamData → Priority → Schedule → Verify → Adapt</div>
+            <div>{'>'} {isReplan ? 'Mode: ADAPTIVE REPLAN' : 'Mode: FULL PLAN GENERATION'}</div>
+            <div className="mt-2 border-t border-navy-800 pt-2 text-navy-600">
+              {'─'.repeat(60)}
+            </div>
+          </div>
+
+          {lines.map((line, idx) => (
+            <ReasoningLine key={idx} line={line} />
+          ))}
+
+          {/* Blinking cursor if still running */}
+          {!isDone && !hasError && (
+            <span className="text-agent-blue cursor-blink"> </span>
+          )}
+
+          {hasError && (
+            <div className="mt-4 p-3 border border-agent-red/40 bg-red-900/20 rounded text-agent-red">
+              ✕ Connection failed. Start the backend: uvicorn main:app --reload
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function ReasoningLine({ line }) {
+  switch (line.type) {
+    case 'start':
+      return (
+        <div className="reasoning-line text-navy-400 mb-3">
+          {'>'} {line.text}
+        </div>
+      )
+
+    case 'tool_call':
+      return (
+        <div className="reasoning-line mt-4 mb-1">
+          <span className={`font-bold ${TOOL_COLORS[line.tool] || 'text-white'}`}>
+            {TOOL_ICONS[line.tool]} {line.text}
+          </span>
+        </div>
+      )
+
+    case 'tool_log':
+      const isFormula = line.text.includes('Formula')
+      const isScore = line.text.includes('/100') || line.text.includes('→')
+      const isCheck = line.text.includes('PASS') || line.text.includes('FAIL')
+      const isWarning = line.text.includes('WARNING') || line.text.includes('CRITICAL')
+      const isComplete = line.text.includes('[COMPLETE]') || line.text.includes('[TOTAL]')
+
+      let textClass = 'text-navy-300'
+      if (isFormula) textClass = 'text-agent-blue'
+      if (isScore && line.text.includes('CRITICAL')) textClass = 'text-agent-red'
+      else if (isScore && line.text.includes('HIGH')) textClass = 'text-agent-orange'
+      else if (isScore) textClass = 'text-yellow-300'
+      if (isCheck && line.text.includes('PASS')) textClass = 'text-agent-green'
+      if (isCheck && line.text.includes('FAIL')) textClass = 'text-agent-red'
+      if (isWarning) textClass = 'text-agent-orange'
+      if (isComplete) textClass = 'text-agent-green font-bold'
+
+      return (
+        <div className={`reasoning-line ${textClass} leading-relaxed`}>
+          {line.text}
+        </div>
+      )
+
+    case 'tool_complete':
+      return (
+        <div className="reasoning-line text-agent-green mb-2 font-bold">
+          {line.text}
+          {line.duration && (
+            <span className="text-navy-600 font-normal ml-2 text-xs">({line.duration}s)</span>
+          )}
+        </div>
+      )
+
+    case 'status':
+      return (
+        <div className="reasoning-line mt-3 mb-1 text-white font-bold border-t border-navy-800 pt-3">
+          {'>'} {line.text}
+        </div>
+      )
+
+    case 'ready':
+      return (
+        <div className="reasoning-line mt-4 p-3 border border-agent-green/40 bg-green-900/20 rounded text-agent-green font-bold animate-pulse">
+          ✓ {line.text}
+        </div>
+      )
+
+    case 'error':
+      return (
+        <div className="reasoning-line text-agent-red">✕ {line.text}</div>
+      )
+
+    default:
+      return (
+        <div className="reasoning-line text-navy-500">{line.text}</div>
+      )
+  }
+}
